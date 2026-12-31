@@ -1,0 +1,153 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#172554">
+<title>My Calendar</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f9;color:#172554;font-family:Arial,sans-serif;padding:20px}
+header{background:#172554;color:white;padding:24px;border-radius:18px}
+h1{margin:0;font-size:25px}
+header p{margin-bottom:0;color:#cbd5e1}
+main{max-width:600px;margin:auto}
+.card{background:white;padding:20px;border-radius:16px;margin-top:18px;box-shadow:0 3px 12px #0000000c}
+input,button{width:100%;padding:13px;margin:7px 0;border-radius:9px;font-size:16px}
+input{border:1px solid #cbd5e1}
+button{border:0;background:#2563eb;color:white;font-weight:bold}
+button.secondary{background:#64748b}
+button.delete{background:#dc2626;width:auto;padding:8px 13px}
+.item{border-bottom:1px solid #e2e8f0;padding:14px 0}
+.item strong{display:block;font-size:17px}
+.item small{color:#64748b}
+.actions{display:flex;gap:8px}
+.actions button{flex:1}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>📅 My Calendar</h1>
+<p>나만의 소중한 일정과 반복 알림</p>
+</header>
+
+<section class="card">
+<h3>새 일정 등록</h3>
+<input id="name" placeholder="일정 이름을 입력하세요">
+<label>날짜</label>
+<input id="date" type="date">
+<label>알림 시간</label>
+<input id="time" type="time" value="09:00">
+<button onclick="saveEvent()">일정 저장하기</button>
+<button class="secondary" onclick="notifyPermission()">알림 권한 설정</button>
+</section>
+
+<section class="card">
+<h3>📌 내 일정 목록</h3>
+<div id="events"></div>
+</section>
+</main>
+
+<script>
+let events=JSON.parse(localStorage.getItem("myEvents")||"[]");
+let editing=null;
+
+function save(){
+ localStorage.setItem("myEvents",JSON.stringify(events));
+ render();
+}
+
+function saveEvent(){
+ const name=document.getElementById("name").value.trim();
+ const date=document.getElementById("date").value;
+ const time=document.getElementById("time").value;
+ if(!name||!date||!time){
+  alert("일정 이름, 날짜, 시간을 입력해주세요.");
+  return;
+ }
+ if(editing!==null){
+  events[editing]={name,date,time};
+  editing=null;
+ }else{
+  events.push({name,date,time});
+ }
+ document.getElementById("name").value="";
+ save();
+}
+
+function render(){
+ const area=document.getElementById("events");
+ area.innerHTML="";
+ if(events.length===0){
+  area.textContent="등록된 일정이 없습니다.";
+  return;
+ }
+ events.forEach((e,i)=>{
+  const div=document.createElement("div");
+  div.className="item";
+  const title=document.createElement("strong");
+  title.textContent=e.name;
+  const info=document.createElement("small");
+  info.textContent=e.date.slice(5).replace("-","월 ")+"일 · "+e.time+" · 매년 반복";
+  const actions=document.createElement("div");
+  actions.className="actions";
+  const edit=document.createElement("button");
+  edit.className="secondary";
+  edit.textContent="수정";
+  edit.onclick=()=>{
+   document.getElementById("name").value=e.name;
+   document.getElementById("date").value=e.date;
+   document.getElementById("time").value=e.time;
+   editing=i;
+   window.scrollTo(0,0);
+  };
+  const del=document.createElement("button");
+  del.className="delete";
+  del.textContent="삭제";
+  del.onclick=()=>{
+   if(confirm("이 일정을 삭제할까요?")){
+    events.splice(i,1);
+    save();
+   }
+  };
+  actions.append(edit,del);
+  div.append(title,info,actions);
+  area.append(div);
+ });
+}
+
+async function notifyPermission(){
+ if(!("Notification" in window)){
+  alert("이 브라우저는 알림을 지원하지 않습니다.");
+  return;
+ }
+ const result=await Notification.requestPermission();
+ alert(result==="granted"?"알림이 허용되었습니다.":"알림 권한을 허용해주세요.");
+}
+
+function checkAlarms(){
+ if(!("Notification" in window)||Notification.permission!=="granted")return;
+ const now=new Date();
+ const today=now.getMonth()+"-"+now.getDate();
+ const current=now.getHours()*60+now.getMinutes();
+ events.forEach(e=>{
+  const d=new Date(e.date+"T00:00:00");
+  if(d.getMonth()+"-"+d.getDate()!==today)return;
+  const parts=e.time.split(":").map(Number);
+  const alarm=parts[0]*60+parts[1];
+  const key="alarm-"+e.name+"-"+now.getFullYear()+"-"+today;
+  if(current>=alarm&&current<alarm+1&&!localStorage.getItem(key)){
+   new Notification("📅 My Calendar",{body:e.name+" 일정이 있습니다!"});
+   localStorage.setItem(key,"yes");
+  }
+ });
+}
+
+render();
+setInterval(checkAlarms,15000);
+checkAlarms();
+</script>
+</body>
+</html>
